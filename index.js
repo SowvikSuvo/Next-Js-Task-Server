@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 const app = express();
 const port = process.env.PORT || 5000;
 
@@ -34,6 +34,83 @@ async function run() {
       const newProduct = req.body;
       const result = await productCollection.insertOne(newProduct);
       res.send(result);
+    });
+
+    //  get api
+    app.get("/allProducts", async (req, res) => {
+      const result = await productCollection.find().toArray();
+      res.send(result);
+    });
+
+    // Get single product by ID
+    app.get("/products/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        if (!ObjectId.isValid(id)) {
+          return res
+            .status(400)
+            .send({ success: false, message: "Invalid ID" });
+        }
+
+        const product = await productCollection.findOne({
+          _id: new ObjectId(id),
+        });
+
+        if (!product) {
+          return res
+            .status(404)
+            .send({ success: false, message: "Product not found" });
+        }
+
+        res.send(product);
+      } catch (error) {
+        console.error(error);
+        res
+          .status(500)
+          .send({ success: false, message: "Failed to fetch product" });
+      }
+    });
+
+    // Get products created by a specific user
+    app.get("/myProducts", async (req, res) => {
+      try {
+        const userEmail = req.query.email; // user email sent as query param
+        if (!userEmail) {
+          return res.status(400).send({ message: "Email is required" });
+        }
+
+        const query = { email: userEmail }; // filter products by email
+        const result = await productCollection.find(query).toArray();
+        res.send(result);
+      } catch (error) {
+        console.log(error);
+        res.status(500).send({ message: "Failed to get user's products" });
+      }
+    });
+
+    // DELETE a product by ID
+    app.delete("/myProducts/:id", async (req, res) => {
+      try {
+        const id = req.params.id;
+        const result = await productCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        if (result.deletedCount === 1) {
+          res
+            .status(200)
+            .send({ success: true, message: "Product deleted successfully" });
+        } else {
+          res
+            .status(404)
+            .send({ success: false, message: "Product not found" });
+        }
+      } catch (error) {
+        console.error(error);
+        res
+          .status(500)
+          .send({ success: false, message: "Failed to delete product" });
+      }
     });
 
     // Send a ping to confirm a successful connection
