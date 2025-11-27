@@ -8,6 +8,7 @@ const port = process.env.PORT || 5000;
 // middelware
 app.use(cors());
 app.use(express.json());
+
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.6shlkl1.mongodb.net/?appName=Cluster0`;
 
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
@@ -26,11 +27,11 @@ async function connectDB() {
     });
 
     await client.connect();
-    productCollection = client.db("product-DB").collection("products");
     console.log("MongoDB Connected");
+    productCollection = client.db("product-DB").collection("products");
   }
+  return productCollection;
 }
-connectDB();
 
 // Health check / ping
 app.get("/ping", async (req, res) => {
@@ -48,28 +49,40 @@ app.get("/", (req, res) => {
 });
 
 app.post("/products", async (req, res) => {
-  const newProduct = req.body;
-  const result = await productCollection.insertOne(newProduct);
-  res.send(result);
+  try {
+    const productCollection = await connectDB();
+    const newProduct = req.body;
+    const result = await productCollection.insertOne(newProduct);
+    res.send(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send({ message: "Failed to add product" });
+  }
 });
 
 //  get api
 app.get("/allProducts", async (req, res) => {
-  const result = await productCollection.find().toArray();
-  res.send(result);
+  try {
+    const productCollection = await connectDB(); // use the function here
+    const result = await productCollection.find().toArray();
+    res.send(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).send({ message: "Failed to fetch products" });
+  }
 });
 
 // Get single product by ID
 app.get("/products/:id", async (req, res) => {
   try {
+    const productCollection = await connectDB();
     const id = req.params.id;
+
     if (!ObjectId.isValid(id)) {
       return res.status(400).send({ success: false, message: "Invalid ID" });
     }
 
-    const product = await productCollection.findOne({
-      _id: new ObjectId(id),
-    });
+    const product = await productCollection.findOne({ _id: new ObjectId(id) });
 
     if (!product) {
       return res
@@ -89,7 +102,9 @@ app.get("/products/:id", async (req, res) => {
 // Get products created by a specific user
 app.get("/myProducts", async (req, res) => {
   try {
+    const productCollection = await connectDB();
     const userEmail = req.query.email;
+
     if (!userEmail) {
       return res.status(400).send({ message: "Email is required" });
     }
@@ -98,7 +113,7 @@ app.get("/myProducts", async (req, res) => {
     const result = await productCollection.find(query).toArray();
     res.send(result);
   } catch (error) {
-    console.log(error);
+    console.error(error);
     res.status(500).send({ message: "Failed to get user's products" });
   }
 });
@@ -106,10 +121,14 @@ app.get("/myProducts", async (req, res) => {
 // DELETE a product by ID
 app.delete("/myProducts/:id", async (req, res) => {
   try {
+    const productCollection = await connectDB();
     const id = req.params.id;
-    const result = await productCollection.deleteOne({
-      _id: new ObjectId(id),
-    });
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ success: false, message: "Invalid ID" });
+    }
+
+    const result = await productCollection.deleteOne({ _id: new ObjectId(id) });
 
     if (result.deletedCount === 1) {
       res
